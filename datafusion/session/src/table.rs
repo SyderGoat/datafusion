@@ -774,12 +774,7 @@ impl<'e, 's> TableFunctionArgs<'e, 's> {
 
     /// Return the expression for `arg_name`, if that named argument was supplied.
     pub fn expr_by_name(&self, arg_name: &ArgumentName) -> Option<&'e Expr> {
-        let index = self.arg_names.get(arg_name).copied().or_else(|| {
-            self.arg_names
-                .iter()
-                .find(|(name, _)| name.matches_identifier(arg_name))
-                .map(|(_, index)| *index)
-        })?;
+        let index = self.arg_names.get(arg_name).copied()?;
         self.exprs.get(index)
     }
 

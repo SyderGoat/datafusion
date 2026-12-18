@@ -11,7 +11,7 @@ use datafusion_common::{Result, plan_err};
 ///
 /// This struct preserves whether an identifier was quoted in the SQL, which determines
 /// whether case-sensitive or case-insensitive matching should be used per SQL standards.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub struct ArgumentName {
     /// The argument name in its original case as it appeared in the SQL
     pub value: String,
@@ -30,10 +30,19 @@ impl ArgumentName {
             std::borrow::Cow::Owned(self.value.to_ascii_lowercase())
         }
     }
+}
 
-    /// Returns whether two argument names refer to the same SQL identifier.
-    pub fn matches_identifier(&self, other: &Self) -> bool {
+impl PartialEq for ArgumentName {
+    fn eq(&self, other: &Self) -> bool {
         self.normalized() == other.normalized()
+    }
+}
+
+impl Eq for ArgumentName {}
+
+impl std::hash::Hash for ArgumentName {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.normalized().hash(state);
     }
 }
 

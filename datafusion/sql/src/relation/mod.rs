@@ -378,10 +378,7 @@ impl<S: ContextProvider> SqlToRel<'_, S> {
                         value: name.value,
                         is_quoted: name.quote_style.is_some(),
                     };
-                    if arg_names
-                        .keys()
-                        .any(|existing| existing.matches_identifier(&arg_name))
-                    {
+                    if arg_names.contains_key(&arg_name) {
                         return plan_err!(
                             "Argument '{}' specified multiple times",
                             arg_name.value
