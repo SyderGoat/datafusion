@@ -11,7 +11,7 @@ use datafusion_common::{Result, plan_err};
 ///
 /// This struct preserves whether an identifier was quoted in the SQL, which determines
 /// whether case-sensitive or case-insensitive matching should be used per SQL standards.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ArgumentName {
     /// The argument name in its original case as it appeared in the SQL
     pub value: String,
@@ -19,6 +19,19 @@ pub struct ArgumentName {
     /// - true: quoted identifier, requires case-sensitive matching
     /// - false: unquoted identifier, uses case-insensitive matching
     pub is_quoted: bool,
+}
+
+impl ArgumentName {
+    /// Returns whether two argument names refer to the same SQL identifier.
+    ///
+    /// Quoted identifiers require an exact match; unquoted identifiers match case-insensitively.
+    pub fn matches_identifier(&self, other: &Self) -> bool {
+        if self.is_quoted || other.is_quoted {
+            self.value == other.value
+        } else {
+            self.value.eq_ignore_ascii_case(&other.value)
+        }
+    }
 }
 
 /// Resolves function arguments, handling named and positional notation.
