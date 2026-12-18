@@ -5,6 +5,8 @@
 use std::sync::Arc;
 
 use crate::planner::{ContextProvider, PlannerContext, SqlToRel};
+use datafusion_expr::arguments::ArgumentName;
+use indexmap::IndexMap;
 
 use datafusion_common::tree_node::{Transformed, TreeNode};
 use datafusion_common::{
@@ -153,25 +155,18 @@ impl<S: ContextProvider> SqlToRel<'_, S> {
                 if let Some(func_args) = args {
                     let tbl_func_name =
                         name.0.first().unwrap().as_ident().unwrap().to_string();
-                    let args = func_args
-                        .args
-                        .into_iter()
-                        .map(|arg| {
-                            if let FunctionArg::Unnamed(FunctionArgExpr::Expr(expr)) = arg
-                            {
-                                self.sql_expr_to_logical_expr(
-                                    expr,
-                                    &DFSchema::empty(),
-                                    planner_context,
-                                )
-                            } else {
-                                plan_err!("Unsupported function argument type: {}", arg)
-                            }
-                        })
-                        .collect::<Result<Vec<_>>>()?;
+                    let (args, arg_names) = self.plan_table_function_args(
+                        func_args.args,
+                        &DFSchema::empty(),
+                        planner_context,
+                    )?;
                     let provider = self
                         .context_provider
-                        .get_table_function_source(&tbl_func_name, args)?;
+                        .get_table_function_source_with_names(
+                            &tbl_func_name,
+                            args,
+                            arg_names,
+                        )?;
                     let plan = LogicalPlanBuilder::scan(
                         TableReference::Bare {
                             table: format!("{tbl_func_name}()").into(),
@@ -270,22 +265,18 @@ impl<S: ContextProvider> SqlToRel<'_, S> {
                     .last()
                     .cloned()
                     .unwrap_or_else(|| Arc::new(DFSchema::empty()));
-                let func_args = args
-                    .into_iter()
-                    .map(|arg| match arg {
-                        FunctionArg::Unnamed(FunctionArgExpr::Expr(expr))
-                        | FunctionArg::Named {
-                            arg: FunctionArgExpr::Expr(expr),
-                            ..
-                        } => {
-                            self.sql_expr_to_logical_expr(expr, &schema, planner_context)
-                        }
-                        _ => plan_err!("Unsupported function argument: {arg:?}"),
-                    })
-                    .collect::<Result<Vec<Expr>>>()?;
+                let (func_args, arg_names) = self.plan_table_function_args(
+                    args,
+                    &schema,
+                    planner_context,
+                )?;
                 let provider = self
                     .context_provider
-                    .get_table_function_source(tbl_func_ref.table(), func_args)?;
+                    .get_table_function_source_with_names(
+                        tbl_func_ref.table(),
+                        func_args,
+                        arg_names,
+                    )?;
                 let plan =
                     LogicalPlanBuilder::scan(tbl_func_ref.table(), provider, None)?
                         .build()?;
@@ -358,6 +349,55 @@ impl<S: ContextProvider> SqlToRel<'_, S> {
                 spans: Spans::new(),
             })),
         }
+    }
+    /// Converts SQL table-function arguments into logical expressions and a name-to-index map.
+    fn plan_table_function_args(
+        &self,
+        args: Vec<FunctionArg>,
+        schema: &DFSchema,
+        planner_context: &mut PlannerContext,
+    ) -> Result<(Vec<Expr>, IndexMap<ArgumentName, usize>)> {
+        let mut func_args = Vec::with_capacity(args.len());
+        let mut arg_names: IndexMap<ArgumentName, usize> =
+            IndexMap::with_capacity(args.len());
+        for (index, arg) in args.into_iter().enumerate() {
+            match arg {
+                FunctionArg::Unnamed(FunctionArgExpr::Expr(expr)) => {
+                    func_args.push(self.sql_expr_to_logical_expr(
+                        expr,
+                        schema,
+                        planner_context,
+                    )?);
+                }
+                FunctionArg::Named {
+                    name,
+                    arg: FunctionArgExpr::Expr(expr),
+                    ..
+                } => {
+                    let arg_name = ArgumentName {
+                        value: name.value,
+                        is_quoted: name.quote_style.is_some(),
+                    };
+                    if arg_names
+                        .keys()
+                        .any(|existing| existing.matches_identifier(&arg_name))
+                    {
+                        return plan_err!(
+                            "Argument '{}' specified multiple times",
+                            arg_name.value
+                        );
+                    }
+                    arg_names.insert(arg_name, index);
+                    func_args.push(self.sql_expr_to_logical_expr(
+                        expr,
+                        schema,
+                        planner_context,
+                    )?);
+                }
+                _ => return plan_err!("Unsupported function argument type: {}", arg),
+            }
+        }
+        Ok((func_args, arg_names))
     }
 }
 
