@@ -22,15 +22,18 @@ pub struct ArgumentName {
 }
 
 impl ArgumentName {
-    /// Returns whether two argument names refer to the same SQL identifier.
-    ///
-    /// Quoted identifiers require an exact match; unquoted identifiers match case-insensitively.
-    pub fn matches_identifier(&self, other: &Self) -> bool {
-        if self.is_quoted || other.is_quoted {
-            self.value == other.value
+    /// Returns the SQL-normalized identifier (exact if quoted, lowercased if unquoted).
+    pub fn normalized(&self) -> std::borrow::Cow<'_, str> {
+        if self.is_quoted {
+            std::borrow::Cow::Borrowed(&self.value)
         } else {
-            self.value.eq_ignore_ascii_case(&other.value)
+            std::borrow::Cow::Owned(self.value.to_ascii_lowercase())
         }
+    }
+
+    /// Returns whether two argument names refer to the same SQL identifier.
+    pub fn matches_identifier(&self, other: &Self) -> bool {
+        self.normalized() == other.normalized()
     }
 }
 
