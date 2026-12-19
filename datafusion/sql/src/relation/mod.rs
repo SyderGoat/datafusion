@@ -160,9 +160,8 @@ impl<S: ContextProvider> SqlToRel<'_, S> {
                         &DFSchema::empty(),
                         planner_context,
                     )?;
-                    let provider = self
-                        .context_provider
-                        .get_table_function_source_with_names(
+                    let provider =
+                        self.context_provider.get_table_function_source_with_names(
                             &tbl_func_name,
                             args,
                             arg_names,
@@ -265,14 +264,10 @@ impl<S: ContextProvider> SqlToRel<'_, S> {
                     .last()
                     .cloned()
                     .unwrap_or_else(|| Arc::new(DFSchema::empty()));
-                let (func_args, arg_names) = self.plan_table_function_args(
-                    args,
-                    &schema,
-                    planner_context,
-                )?;
-                let provider = self
-                    .context_provider
-                    .get_table_function_source_with_names(
+                let (func_args, arg_names) =
+                    self.plan_table_function_args(args, &schema, planner_context)?;
+                let provider =
+                    self.context_provider.get_table_function_source_with_names(
                         tbl_func_ref.table(),
                         func_args,
                         arg_names,
